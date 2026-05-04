@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>DataFlow — Event Console</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap');
+
+  :root {
+    --bg: #0d0f12; --surface: #141720; --surface2: #1c2030;
+    --border: #252a38; --text: #c8d0e0; --muted: #5a6070;
+    --accent: #4e9eff; --green: #2ecc71; --red: #e74c3c;
+    --yellow: #f39c12;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'IBM Plex Sans', sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--sans);
+    font-size: 13px; min-height: 100vh; }
+
+  header {
+    background: var(--surface); border-bottom: 1px solid var(--border);
+    padding: 0 24px; height: 52px; display: flex; align-items: center;
+    justify-content: space-between; position: sticky; top: 0; z-index: 100;
+  }
+  .logo { font-family: var(--mono); font-size: 14px; font-weight: 600;
+    color: #fff; display: flex; align-items: center; gap: 10px; }
+  .dot { width: 8px; height: 8px; background: var(--accent); border-radius: 50%;
+    box-shadow: 0 0 8px var(--accent); animation: pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+  .server-status { font-family: var(--mono); font-size: 11px; color: var(--green);
+    display: flex; align-items: center; gap: 6px; }
+  .server-status::before { content:''; width:6px; height:6px; border-radius:50%;
+    background: var(--green); display: inline-block; }
+
+  main { display: grid; grid-template-columns: 360px 1fr; height: calc(100vh - 52px); }
+
+  /* Left panel */
+  .left { border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow-y: auto; }
+
+  .sec-header {
+    padding: 9px 16px; font-family: var(--mono); font-size: 10px; font-weight: 600;
+    letter-spacing: .12em; text-transform: uppercase; color: var(--muted);
+    background: var(--bg); border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .badge { background: var(--surface2); border: 1px solid var(--border);
+    color: var(--accent); padding: 1px 7px; border-radius: 3px; font-size: 9px; }
+
+  .form-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 11px; }
+  label { font-family: var(--mono); font-size: 10px; color: var(--muted);
+    letter-spacing: .08em; text-transform: uppercase; display: block; margin-bottom: 4px; }
+  input, select, textarea {
+    background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    font-family: var(--mono); font-size: 12px; padding: 7px 10px;
+    border-radius: 4px; width: 100%; outline: none; transition: border-color .15s;
+  }
+  input:focus, textarea:focus { border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(78,158,255,.1); }
+  textarea { resize: vertical; min-height: 120px; line-height: 1.6; }
+
+  .toggle-box {
+    border: 1px solid var(--border); border-radius: 4px; padding: 10px 12px;
+    display: flex; justify-content: space-between; align-items: center;
+    cursor: pointer; transition: all .15s; background: var(--bg);
+    user-select: none;
+  }
+  .toggle-box:hover { border-color: var(--red); }
+  .toggle-box.on { border-color: var(--red); background: rgba(231,76,60,.06); }
+  .toggle-info span { display: block; }
+  .toggle-info .t-title { font-size: 12px; font-weight: 500; }
+  .toggle-info .t-sub { font-size: 10px; color: var(--muted); margin-top: 2px; }
+  .switch { width: 36px; height: 20px; background: var(--border); border-radius: 10px;
+    position: relative; transition: background .2s; }
+  .switch::after { content:''; position: absolute; width: 14px; height: 14px;
+    background: #fff; border-radius: 50%; top: 3px; left: 3px; transition: left .2s; }
+  .toggle-box.on .switch { background: var(--red); }
+  .toggle-box.on .switch::after { left: 19px; }
+
+  .btn-submit {
+    background: var(--accent); color: #fff; border: none; border-radius: 4px;
+    padding: 10px; font-family: var(--mono); font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: opacity .15s; letter-spacing: .05em;
+  }
+  .btn-submit:hover { opacity: .85; }
+  .btn-submit:disabled { opacity: .4; cursor: not-allowed; }
+
+  .response-box {
+    margin: 0 16px 14px; padding: 10px 12px; border-radius: 4px;
+    font-family: var(--mono); font-size: 11px; line-height: 1.6;
+    border: 1px solid var(--border); background: var(--bg); display: none;
+    white-space: pre-wrap; word-break: break-all;
+  }
+  .response-box.show { display: block; }
+  .response-box.accepted { border-color: var(--green); color: var(--green); }
+  .response-box.duplicate { border-color: var(--yellow); color: var(--yellow); }
+  .response-box.rejected  { border-color: var(--red);   color: var(--red);   }
+  .response-box.error     { border-color: var(--red);   color: var(--red);   }
+
+  /* Right panel */
+  .right { display: flex; flex-direction: column; overflow: hidden; }
+
+  .tabs {
+    display: flex; border-bottom: 1px solid var(--border);
+    background: var(--bg); padding: 0 16px; gap: 0;
+  }
+  .tab {
+    padding: 12px 16px; font-family: var(--mono); font-size: 11px;
+    color: var(--muted); cursor: pointer; border-bottom: 2px solid transparent;
+    transition: all .15s; letter-spacing: .05em; text-transform: uppercase;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+
+  .tab-content { flex: 1; overflow-y: auto; padding: 16px; display: none; }
+  .tab-content.active { display: block; }
+
+  /* Stats cards */
+  .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 20px; }
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+    padding: 16px;
+  }
+  .stat-label { font-family: var(--mono); font-size: 10px; color: var(--muted);
+    letter-spacing: .1em; text-transform: uppercase; margin-bottom: 8px; }
+  .stat-value { font-family: var(--mono); font-size: 24px; font-weight: 600; color: #fff; }
+  .stat-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  /* Tables */
+  .table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; overflow: hidden; margin-bottom: 16px; }
+  .table-title { padding: 10px 14px; font-family: var(--mono); font-size: 10px;
+    color: var(--muted); letter-spacing: .1em; text-transform: uppercase;
+    border-bottom: 1px solid var(--border); background: var(--bg); }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; padding: 8px 14px; font-family: var(--mono); font-size: 10px;
+    color: var(--muted); letter-spacing: .08em; text-transform: uppercase;
+    border-bottom: 1px solid var(--border); background: var(--bg); }
+  td { padding: 9px 14px; border-bottom: 1px solid var(--border); font-family: var(--mono);
+    font-size: 11px; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--surface2); }
+
+  .pill {
+    display: inline-block; padding: 2px 8px; border-radius: 3px; font-size: 10px;
+    font-family: var(--mono); font-weight: 600; letter-spacing: .05em;
+  }
+  .pill-green { background: rgba(46,204,113,.15); color: var(--green); }
+  .pill-red   { background: rgba(231,76,60,.15);  color: var(--red);   }
+  .pill-blue  { background: rgba(78,158,255,.15); color: var(--accent); }
+
+  .empty { padding: 32px; text-align: center; color: var(--muted);
+    font-family: var(--mono); font-size: 12px; }
+
+  .filter-row { display: flex; gap: 8px; margin-bottom: 14px; }
+  .filter-row input { flex: 1; }
+  .btn-filter {
+    background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+    border-radius: 4px; padding: 7px 14px; font-family: var(--mono); font-size: 11px;
+    cursor: pointer; white-space: nowrap; transition: border-color .15s;
+  }
+  .btn-filter:hover { border-color: var(--accent); color: var(--accent); }
+
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo"><div class="dot"></div> DataFlow Console</div>
+  <div class="server-status">API CONNECTED</div>
+</header>
+
+<main>
+  <!-- LEFT: Event Submission -->
+  <div class="left">
+    <div class="sec-header">Submit Event <span class="badge">POST /api/events</span></div>
+
+    <div class="form-body">
+      <div>
+        <label>Source / Client ID</label>
+        <input id="source" type="text" value="client_A" placeholder="client_A" />
+      </div>
+      <div>
+        <label>Raw Payload (JSON)</label>
+        <textarea id="payload">{
+  "metric": "revenue",
+  "amount": "1200",
+  "timestamp": "2024/01/15"
+}</textarea>
+      </div>
+
+      <div class="toggle-box" id="failToggle" onclick="toggleFailure()">
+        <div class="toggle-info">
+          <span class="t-title">⚠ Simulate DB Failure</span>
+          <span class="t-sub">Fails after raw write — test retry safety</span>
+        </div>
+        <div class="switch"></div>
+      </div>
+
+      <button class="btn-submit" id="submitBtn" onclick="submitEvent()">
+        SUBMIT EVENT →
+      </button>
+    </div>
+
+    <div class="response-box" id="responseBox"></div>
+
+    <div class="sec-header" style="margin-top:auto">Quick Test Payloads</div>
+    <div class="form-body">
+      <button class="btn-filter" onclick="loadSample('missing')">Missing field</button>
+      <button class="btn-filter" onclick="loadSample('alias')">Field alias (value→amount)</button>
+      <button class="btn-filter" onclick="loadSample('duplicate')">Duplicate event</button>
+    </div>
+  </div>
+
+  <!-- RIGHT: Dashboard -->
+  <div class="right">
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('aggregations')">Aggregations</div>
+      <div class="tab" onclick="switchTab('processed')">Processed Events</div>
+      <div class="tab" onclick="switchTab('failed')">Failed Events</div>
+    </div>
+
+    <!-- Aggregations Tab -->
+    <div class="tab-content active" id="tab-aggregations">
+      <div class="filter-row">
+        <input id="f-client" placeholder="Filter by client ID..." />
+        <input id="f-from" type="date" />
+        <input id="f-to" type="date" />
+        <button class="btn-filter" onclick="loadAggregations()">APPLY</button>
+        <button class="btn-filter" onclick="clearFilters()">CLEAR</button>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">Total Events</div>
+          <div class="stat-value" id="agg-total">—</div>
+          <div class="stat-sub">deduplicated</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Total Amount</div>
+          <div class="stat-value" id="agg-amount">—</div>
+          <div class="stat-sub">sum across all events</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Unique Clients</div>
+          <div class="stat-value" id="agg-clients">—</div>
+          <div class="stat-sub">distinct sources</div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <div class="table-title">Per Client</div>
+        <table>
+          <thead><tr><th>Client</th><th>Events</th><th>Total Amount</th></tr></thead>
+          <tbody id="tbl-client"><tr><td colspan="3" class="empty">No data yet</td></tr></tbody>
+        </table>
+      </div>
+
+      <div class="table-wrap">
+        <div class="table-title">Per Metric</div>
+        <table>
+          <thead><tr><th>Metric</th><th>Events</th><th>Total Amount</th></tr></thead>
+          <tbody id="tbl-metric"><tr><td colspan="3" class="empty">No data yet</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Processed Tab -->
+    <div class="tab-content" id="tab-processed">
+      <div class="table-wrap">
+        <div class="table-title">Successfully Processed Events</div>
+        <table>
+          <thead><tr><th>ID</th><th>Client</th><th>Metric</th><th>Amount</th><th>Event Time</th><th>Status</th></tr></thead>
+          <tbody id="tbl-processed"><tr><td colspan="6" class="empty">No events yet — submit one!</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Failed Tab -->
+    <div class="tab-content" id="tab-failed">
+      <div class="table-wrap">
+        <div class="table-title">Rejected / Failed Events</div>
+        <table>
+          <thead><tr><th>ID</th><th>Source</th><th>Reason</th><th>Received At</th></tr></thead>
+          <tbody id="tbl-failed"><tr><td colspan="4" class="empty">No failures — all good!</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+  let simFailure = false;
+  let lastPayload = null;
+
+  // ── Toggle failure simulation ──────────────────────────────
+  function toggleFailure() {
+    simFailure = !simFailure;
+    document.getElementById('failToggle').classList.toggle('on', simFailure);
+  }
+
+  // ── Submit event ───────────────────────────────────────────
+  async function submitEvent() {
+    const source  = document.getElementById('source').value.trim();
+    const payText = document.getElementById('payload').value.trim();
+    const btn     = document.getElementById('submitBtn');
+    const box     = document.getElementById('responseBox');
+
+    let payload;
+    try { payload = JSON.parse(payText); }
+    catch(e) { showResponse('error', '✗ Invalid JSON in payload'); return; }
+
+    btn.disabled = true;
+    btn.textContent = 'SENDING...';
+
+    try {
+      const res = await fetch('/api/events', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source, payload, simulate_failure: simFailure }),
+      });
+      const data = await res.json();
+      lastPayload = { source, payload };
+
+      const type = data.status || (res.ok ? 'accepted' : 'error');
+      const icon = type === 'accepted' ? '✓' : type === 'duplicate' ? '⚠' : '✗';
+      showResponse(type, `${icon} ${data.status?.toUpperCase() || 'ERROR'}\n\n${data.detail || data.error}\n\n${data.normalized ? JSON.stringify(data.normalized, null, 2) : ''}`);
+
+      // Refresh dashboard
+      loadAggregations();
+      if (document.getElementById('tab-processed').classList.contains('active')) loadProcessed();
+      if (document.getElementById('tab-failed').classList.contains('active')) loadFailed();
+
+    } catch(e) {
+      showResponse('error', '✗ Network error: ' + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'SUBMIT EVENT →';
+    }
+  }
+
+  function showResponse(type, text) {
+    const box = document.getElementById('responseBox');
+    box.className = `response-box show ${type}`;
+    box.textContent = text.trim();
+  }
+
+  // ── Load aggregations ─────────────────────────────────────
+  async function loadAggregations() {
+    const client   = document.getElementById('f-client')?.value || '';
+    const dateFrom = document.getElementById('f-from')?.value || '';
+    const dateTo   = document.getElementById('f-to')?.value || '';
+
+    const params = new URLSearchParams();
+    if (client)   params.set('client_id', client);
+    if (dateFrom) params.set('date_from', dateFrom);
+    if (dateTo)   params.set('date_to', dateTo);
+
+    const res  = await fetch('/api/aggregations?' + params);
+    const data = await res.json();
+
+    document.getElementById('agg-total').textContent   = data.summary.total_events ?? 0;
+    document.getElementById('agg-amount').textContent  = Number(data.summary.total_amount || 0).toLocaleString();
+    document.getElementById('agg-clients').textContent = data.summary.unique_clients ?? 0;
+
+    document.getElementById('tbl-client').innerHTML = data.per_client.length
+      ? data.per_client.map(r => `<tr>
+          <td><span class="pill pill-blue">${r.client_id}</span></td>
+          <td>${r.event_count}</td>
+          <td>${Number(r.total_amount).toLocaleString()}</td>
+        </tr>`).join('')
+      : '<tr><td colspan="3" class="empty">No data</td></tr>';
+
+    document.getElementById('tbl-metric').innerHTML = data.per_metric.length
+      ? data.per_metric.map(r => `<tr>
+          <td>${r.metric}</td>
+          <td>${r.event_count}</td>
+          <td>${Number(r.total_amount).toLocaleString()}</td>
+        </tr>`).join('')
+      : '<tr><td colspan="3" class="empty">No data</td></tr>';
+  }
+
+  // ── Load processed events ─────────────────────────────────
+  async function loadProcessed() {
+    const res  = await fetch('/api/events?status=processed');
+    const data = await res.json();
+
+    document.getElementById('tbl-processed').innerHTML = data.events.length
+      ? data.events.map(e => `<tr>
+          <td>${e.id}</td>
+          <td><span class="pill pill-blue">${e.client_id}</span></td>
+          <td>${e.metric}</td>
+          <td>${Number(e.amount).toLocaleString()}</td>
+          <td>${e.event_timestamp?.slice(0,10)}</td>
+          <td><span class="pill pill-green">PROCESSED</span></td>
+        </tr>`).join('')
+      : '<tr><td colspan="6" class="empty">No events yet</td></tr>';
+  }
+
+  // ── Load failed events ────────────────────────────────────
+  async function loadFailed() {
+    const res  = await fetch('/api/events?status=failed');
+    const data = await res.json();
+
+    document.getElementById('tbl-failed').innerHTML = data.events.length
+      ? data.events.map(e => `<tr>
+          <td>${e.id}</td>
+          <td>${e.source}</td>
+          <td><span class="pill pill-red">${e.reason}</span></td>
+          <td>${e.received_at}</td>
+        </tr>`).join('')
+      : '<tr><td colspan="4" class="empty">No failures</td></tr>';
+  }
+
+  // ── Tab switching ─────────────────────────────────────────
+  function switchTab(name) {
+    document.querySelectorAll('.tab').forEach((t,i) => {
+      const names = ['aggregations','processed','failed'];
+      t.classList.toggle('active', names[i] === name);
+    });
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    document.getElementById('tab-' + name).classList.add('active');
+
+    if (name === 'processed') loadProcessed();
+    if (name === 'failed')    loadFailed();
+    if (name === 'aggregations') loadAggregations();
+  }
+
+  // ── Sample payloads ───────────────────────────────────────
+  function loadSample(type) {
+    const samples = {
+      missing:   { source: 'client_B', payload: { metric: 'clicks', timestamp: '2024-03-01' } },
+      alias:     { source: 'client_C', payload: { event_type: 'signup', value: '450', date: '2024-02-10' } },
+      duplicate: lastPayload || { source: 'client_A', payload: { metric: 'revenue', amount: '1200', timestamp: '2024/01/15' } },
+    };
+    const s = samples[type];
+    document.getElementById('source').value  = s.source;
+    document.getElementById('payload').value = JSON.stringify(s.payload, null, 2);
+  }
+
+  function clearFilters() {
+    document.getElementById('f-client').value = '';
+    document.getElementById('f-from').value   = '';
+    document.getElementById('f-to').value     = '';
+    loadAggregations();
+  }
+
+  // ── Auto-refresh on load ──────────────────────────────────
+  loadAggregations();
+</script>
+</body>
+</html>
